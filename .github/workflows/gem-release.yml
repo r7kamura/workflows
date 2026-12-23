@@ -19,7 +19,21 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 2
+      - if: ${{ hashFiles('VERSION') != '' }}
+        uses: r7kamura/version-release@v0.2.0
+      - id: unpublished-gem
+        if: ${{ hashFiles('VERSION') != '' && inputs.publish-gem }}
+        run: |
+          name="$(basename *.gemspec .gemspec)"
+          version="$(cat VERSION)"
+          status="$(curl --silent --show-error --retry 3 --output /dev/null --write-out '%{http_code}' "https://rubygems.org/api/v2/rubygems/$name/versions/$version.json")"
+          case "$status" in
+            200) echo "$name $version is already published." ;;
+            404) echo "found=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::Unexpected response from RubyGems.org: $status"; exit 1 ;;
+          esac
       - id: new-version
+        if: ${{ hashFiles('VERSION') == '' }}
         run: |
           version_file="$(find lib -name version.rb | head -n 1)"
           extract_version() {
@@ -40,12 +54,12 @@ jobs:
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' tag -a "$tag" -m "Released version $current_version"
           git push origin "$tag"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-      - if: ${{ steps.new-version.outputs.tag && inputs.publish-gem }}
+      - if: ${{ inputs.publish-gem && (steps.new-version.outputs.tag || steps.unpublished-gem.outputs.found) }}
         uses: ruby/setup-ruby@v1.336.0
         with:
           bundler-cache: true
           ruby-version: ruby
-      - if: ${{ steps.new-version.outputs.tag && inputs.publish-gem }}
+      - if: ${{ inputs.publish-gem && (steps.new-version.outputs.tag || steps.unpublished-gem.outputs.found) }}
         uses: rubygems/release-gem@v1.5.0
       - if: ${{ steps.new-version.outputs.tag }}
         env:

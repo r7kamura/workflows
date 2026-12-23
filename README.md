@@ -24,4 +24,6 @@ jobs:
       id-token: write
 ```
 
+If the repository has a `VERSION` file, the version is read from it instead of `version.rb`, so use `VERSION` for `paths`.
+
 See [.github/workflows](/.github/workflows) for more details.
